@@ -10,11 +10,16 @@ USB carrier state; missing measurements return an explicit error.
 
 - Frontend and template: `kenzok8/small-package`, package
   `luci-app-quickstart`, reviewed at
-  `7230e80a3daa9524b38ebd8c05f41dcd09219183`. Its Makefile declares
-  Apache-2.0; the repository license is retained in `LICENSE-quickstart`.
-  The minified upstream bundle is downloaded by the feed process and is not
-  vendored here. The small frontend test fixture contains only transformation
-  anchors and synthetic expressions.
+  `f24f036` (2026-11-28). Upstream 0.18.0 split the single-bundle
+  `index.js` into an ES-module loader stub plus `app.js` (Vue 3 UI),
+  `vendor.js`, `card-runtime-v1.js`, `FastnetInstallDialog.js` and
+  `installClient.js`. The adapter targets the `NetworkFlow` traffic
+  component in `app.js` (polling loader plus the `traffic` store
+  subscription) and the WAN/LAN DNS edit form submit handler. Its
+  Makefile declares Apache-2.0; the repository license is retained in
+  `LICENSE-quickstart`. The minified upstream chunks are downloaded by
+  the feed process and are not vendored here. The small frontend test
+  fixture contains only transformation anchors and synthetic expressions.
 - Controller: xiaobao's MIT-licensed `istore_backend.lua`, obtained by the
   wrapper from
   `https://gist.github.com/puteulanus/1c180fae6bccd25e57eb6d30b7aa28aa`, followed
@@ -29,13 +34,22 @@ the JS input already includes the existing appfilter link, DSA link-state and
 disk-manager link corrections. The template input is still feed source, with
 `PKG_VERSION` placeholders, rather than the version-substituted installed file.
 The reviewed raw template SHA256 is
-`806d968acb47afadc44f2bcb2c482f7149763a03f83934dc7323a9b95ae85fc2`;
-the reviewed JS input SHA256 is
-`6d3accdd96d0183ad2d3b2770c43fb214147b545a5a5db30e5accdbafa74d8ab`.
+`5fb793c4a29900a8aa259e8374e43508a53b3bda060df9ec91022a497b57db39`;
+the reviewed app.js source SHA256 is
+`c55b5cff26691c597eefe43fec5b58510019181f44f6b523b18b6d056f06a2ce`;
+the generated frontend SHA256 is
+`2200bfd43cbbb9c66e2555d415d225fc14ab382c9a36f9f88fca40ca9ec90ab1`.
+The loader stub, vendor chunk, card runtime, Fastnet install dialog and
+install client are pinned as-is:
+`aa8e96540810ea6069c28a19eea88e292b93741c78d4adbe7d88a69bc68e80d7`,
+`670745755c2ac95eb204b587270c4c4d72c17004d26f00359e5dc31d3e6a8b4a`,
+`74adb16e5710e4206768873ef583cf8410fb2a970ab7b8df28bb177275c02d9c`,
+`a0da347ad615517536f1940e125898615ea1a8398011e632a0b7af41c18cef1b`,
+`69093162e54859c3a4665915ad302272ce8254b8436253144a16d03d61edb734`.
 
 Source drift stops preparation before any adapter file is written. A new
 frontend/template requires reviewing and rebasing the adapter; replacing a hash
-alone is not an acceptable update. The image and release gates bind all five
+alone is not an acceptable update. The image and release gates bind all ten
 installed files to exact reviewed bytes and the same SquashFS digest.
 
 ## Checks

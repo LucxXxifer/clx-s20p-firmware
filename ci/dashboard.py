@@ -12,10 +12,21 @@ import tempfile
 HERE = Path(__file__).resolve().with_name("dashboard")
 SOURCE_PINS = {
     "luasrc/controller/istore_backend.lua": "3ee45ab6217c3f311c3003cbf8d4d562597399ada25c406a9502d66cd146d604",
-    "htdocs/luci-static/quickstart/index.js": "6d3accdd96d0183ad2d3b2770c43fb214147b545a5a5db30e5accdbafa74d8ab",
+    # Upstream 0.18.0 split bundle (kenzok8/small-package master f24f036).
+    # The index.js loader is a 1.4 KB ES-module stub; the dashboard UI lives
+    # in app.js. The three sed corrections in apply_custom_feed_patches()
+    # do not match the loader, so its pin is the raw file hash. The other
+    # chunks are untouched by the patches. style.css and the i18n/icon data
+    # files are not pinned (as before); only executable JS is pinned.
+    "htdocs/luci-static/quickstart/index.js": "aa8e96540810ea6069c28a19eea88e292b93741c78d4adbe7d88a69bc68e80d7",
+    "htdocs/luci-static/quickstart/app.js": "c55b5cff26691c597eefe43fec5b58510019181f44f6b523b18b6d056f06a2ce",
+    "htdocs/luci-static/quickstart/vendor.js": "670745755c2ac95eb204b587270c4c4d72c17004d26f00359e5dc31d3e6a8b4a",
+    "htdocs/luci-static/quickstart/card-runtime-v1.js": "74adb16e5710e4206768873ef583cf8410fb2a970ab7b8df28bb177275c02d9c",
+    "htdocs/luci-static/quickstart/FastnetInstallDialog.js": "a0da347ad615517536f1940e125898615ea1a8398011e632a0b7af41c18cef1b",
+    "htdocs/luci-static/quickstart/installClient.js": "69093162e54859c3a4665915ad302272ce8254b8436253144a16d03d61edb734",
     # Feed source still has PKG_VERSION placeholders; LuCI substitutes them
     # during installation. The other pins follow apply_custom_feed_patches().
-    "luasrc/view/quickstart/main.htm": "806d968acb47afadc44f2bcb2c482f7149763a03f83934dc7323a9b95ae85fc2",
+    "luasrc/view/quickstart/main.htm": "5fb793c4a29900a8aa259e8374e43508a53b3bda060df9ec91022a497b57db39",
 }
 PAYLOAD_FILES = {
     "/usr/lib/lua/luci/controller/istore_backend.lua": HERE / "istore_backend.lua",
@@ -23,8 +34,17 @@ PAYLOAD_FILES = {
     "/usr/lib/lua/luci/model/s20p_ports.lua": HERE / "luci/model/s20p_ports.lua",
     "/usr/lib/lua/luci/view/quickstart/main.htm": HERE / "main.htm",
 }
-FRONTEND = "/www/luci-static/quickstart/index.js"
-FRONTEND_SHA = "da83d26620b0b1799f0103051911dc440aad3c47e73ecfaf8b327f3a62e4f12c"
+FRONTEND = "/www/luci-static/quickstart/app.js"
+FRONTEND_SOURCE = "htdocs/luci-static/quickstart/app.js"
+FRONTEND_SHA = "2200bfd43cbbb9c66e2555d415d225fc14ab382c9a36f9f88fca40ca9ec90ab1"
+# Installed frontend chunks pinned as-is (installed path -> SOURCE_PINS key).
+PINNED_FRONTEND_FILES = {
+    "/www/luci-static/quickstart/index.js": "htdocs/luci-static/quickstart/index.js",
+    "/www/luci-static/quickstart/vendor.js": "htdocs/luci-static/quickstart/vendor.js",
+    "/www/luci-static/quickstart/card-runtime-v1.js": "htdocs/luci-static/quickstart/card-runtime-v1.js",
+    "/www/luci-static/quickstart/FastnetInstallDialog.js": "htdocs/luci-static/quickstart/FastnetInstallDialog.js",
+    "/www/luci-static/quickstart/installClient.js": "htdocs/luci-static/quickstart/installClient.js",
+}
 
 
 def sha(data):
@@ -49,9 +69,11 @@ def report(payload_sha):
     files = [{"path": path, "sha256": sha(regular(source))}
              for path, source in PAYLOAD_FILES.items()]
     files.append({"path": FRONTEND, "sha256": FRONTEND_SHA})
+    files.extend({"path": path, "sha256": SOURCE_PINS[key]}
+                 for path, key in PINNED_FRONTEND_FILES.items())
     return {"schema_version": 1, "status": "pass", "rootfs_sha256": payload_sha,
             "policy_sha256": policy_hash(), "files": sorted(files, key=lambda row: row["path"]),
-            "scope": "five exact installed files; authenticated read-only adapters; no network configuration"}
+            "scope": "ten exact installed files; authenticated read-only adapters; no network configuration"}
 
 
 def verify_report(value, payload_sha):
@@ -83,12 +105,12 @@ def prepare(source_root):
     with tempfile.TemporaryDirectory() as name:
         staging = Path(name)
         subprocess.run(["node", str(HERE / "frontend-build.cjs"),
-                        str(package / "htdocs/luci-static/quickstart/index.js"), str(staging)],
+                        str(package / FRONTEND_SOURCE), str(staging)],
                        check=True, stdout=subprocess.DEVNULL)
-        frontend = regular(staging / "frontend-index.js")
+        frontend = regular(staging / "frontend-app.js")
     if sha(frontend) != FRONTEND_SHA:
         raise ValueError("dashboard generated frontend hash changed")
-    writes = {package / "htdocs/luci-static/quickstart/index.js": frontend}
+    writes = {package / FRONTEND_SOURCE: frontend}
     for installed, source in PAYLOAD_FILES.items():
         relative = installed.removeprefix("/usr/lib/lua/luci/")
         writes[package / "luasrc" / relative] = regular(source)

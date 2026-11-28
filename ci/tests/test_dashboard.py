@@ -15,7 +15,7 @@ class DashboardTests(unittest.TestCase):
         spec.loader.exec_module(mod)
         return mod
 
-    def test_image_requires_all_five_files_and_binds_payload(self):
+    def test_image_requires_all_ten_files_and_binds_payload(self):
         mod = self.module()
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -27,12 +27,26 @@ class DashboardTests(unittest.TestCase):
                 dest = root / path.lstrip("/")
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(source.read_bytes())
+            # The pinned frontend chunks and the generated app.js are required too.
+            for path in mod.PINNED_FRONTEND_FILES:
+                dest = root / path.lstrip("/")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(b"unreviewed frontend chunk")
             # The actual built JS must match the pinned generated hash too.
-            js = root / "www/luci-static/quickstart/index.js"
-            js.parent.mkdir(parents=True, exist_ok=True)
+            js = root / "www/luci-static/quickstart/app.js"
             js.write_bytes(b"unpatched frontend")
             with self.assertRaisesRegex(ValueError, "dashboard|hash|SHA"):
                 mod.inspect_rootfs(root, payload)
+            # A missing generated frontend is rejected before any hash check.
+            js.unlink()
+            with self.assertRaisesRegex(ValueError, "missing|dashboard"):
+                mod.inspect_rootfs(root, payload)
+            report = mod.report("a" * 64)
+            self.assertEqual(len(report["files"]), 10)
+            self.assertIn("ten exact installed files", report["scope"])
+            self.assertEqual(
+                {row["path"] for row in report["files"]},
+                set(mod.PAYLOAD_FILES) | {mod.FRONTEND} | set(mod.PINNED_FRONTEND_FILES))
 
     def test_prepare_rejects_unreviewed_source_before_writes(self):
         mod = self.module()

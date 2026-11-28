@@ -7,7 +7,7 @@
   },
   "critical_entries": 848,
   "integrity_required": true,
-  "kernel_version": "6.12.112",
+  "kernel_version": "6.12.116",
   "original_fingerprint": "727865e67094ef2b7e9872f025e010b49c16eefe0e2f69f84c2392f60521766d",
   "original_kernel": "6.12.112~61387475456bc43b27290a665572950c-r1",
   "original_upstream_commit": "03eb30617955519e35845838c6255ebe687eb717",

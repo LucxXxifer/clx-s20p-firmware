@@ -413,8 +413,8 @@ def verify_candidate_bundle(root, run_id, run_attempt, build_commit, upstream_co
         raise ValueError("kernel ABI differs across image and signed feed reports")
     release = (root / "metadata/kernel/kernel.release").read_text().strip()
     vermagic = (root / "metadata/kernel/.vermagic").read_text().strip()
-    match = re.fullmatch(r"6\.12\.112~([0-9a-f]{32})-r1", kernel["version"])
-    if (not match or release != "6.12.112" or vermagic != match.group(1) or
+    match = re.fullmatch(r"6\.12\.116~([0-9a-f]{32})-r1", kernel["version"])
+    if (not match or release != "6.12.116" or vermagic != match.group(1) or
             signed.get("kmod_packages_kernel_checked") != 153):
         raise ValueError("kernel release/vermagic/ABI inventory does not match B candidate")
     image = capture.get("image")

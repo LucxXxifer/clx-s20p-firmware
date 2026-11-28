@@ -29,7 +29,7 @@ SPEC.loader.exec_module(release)
 
 
 TEST_WRAPPER_COMMIT = "d" * 40
-TEST_KERNEL_ABI = "6.12.112~" + "b" * 32 + "-r1"
+TEST_KERNEL_ABI = "6.12.116~" + "b" * 32 + "-r1"
 TEST_PUBLIC_KEY = b"-----BEGIN PUBLIC KEY-----\ntest\n-----END PUBLIC KEY-----\n"
 IMAGE_PATH = "bin/targets/mediatek/filogic/immortalwrt-mediatek-filogic-clx_s20p-squashfs-sysupgrade.bin"
 
@@ -758,7 +758,7 @@ def release_fixture(artifact, commit, tamper_checksum=False, extra_image=False,
             "partitions": test_partition_metadata(),
         }),
         "public-keys/public-key.pem": TEST_PUBLIC_KEY,
-        "metadata/kernel/kernel.release": b"6.12.112\n",
+        "metadata/kernel/kernel.release": b"6.12.116\n",
         "metadata/kernel/.vermagic": ("b" * 32 + "\n").encode(),
     }
     if package_count_delta:

@@ -39,12 +39,12 @@ class CommittedTransitionTests(unittest.TestCase):
                       if "=" in line)
         self.assertEqual(config["REPO_BRANCH"], "25.12")
         self.assertEqual(config["COMMIT_HASH"], B_SOURCE)
-        self.assertEqual(config["EXPECTED_KERNEL"], "6.12.112")
+        self.assertEqual(config["EXPECTED_KERNEL"], "6.12.116")
         policy = json.loads((CI / "baseline/policy.json").read_text())
         self.assertEqual(policy.pop("upstream_commit"), B_SOURCE)
         self.assertEqual(policy.pop("original_upstream_commit"), A_SOURCE)
         self.assertEqual(canonical_hash(policy),
-                         "cc01192b2198ab1773290cee2f4d9a0a5e65199c439673e7dccc5dea6f7bf0c9")
+                         "cd43c602207501fed65f8ec819a37c3a706c0407ce9eb904c48d8e45122dfaaa")
         integrity = json.loads((CI / "baseline/baseline-sha256.json").read_text())
         self.assertEqual(integrity.pop("policy.json"),
                          hashlib.sha256((CI / "baseline/policy.json").read_bytes()).hexdigest())

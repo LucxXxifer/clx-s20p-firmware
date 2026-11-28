@@ -13,21 +13,26 @@ USB carrier state; missing measurements return an explicit error.
   `f24f036` (2026-11-28). Upstream 0.18.0 split the single-bundle
   `index.js` into an ES-module loader stub plus `app.js` (Vue 3 UI),
   `vendor.js`, `card-runtime-v1.js`, `FastnetInstallDialog.js` and
-  `installClient.js`. The adapter targets the `NetworkFlow` traffic
-  component in `app.js` (polling loader plus the `traffic` store
-  subscription) and the WAN/LAN DNS edit form submit handler. Its
-  Makefile declares Apache-2.0; the repository license is retained in
+  `installClient.js`. The frontend is shipped **unmodified**: the builder
+  verifies the app.js source hash and copies the bytes through, with no
+  local transform. (An earlier rebase added metadata-gated traffic labels
+  and a WAN DNS read-only guard; both were removed by decision on
+  2026-11-29, so the dashboard behaves exactly as upstream ships it.)
+  Its Makefile declares Apache-2.0; the repository license is retained in
   `LICENSE-quickstart`. The minified upstream chunks are downloaded by
-  the feed process and are not vendored here. The small frontend test
-  fixture contains only transformation anchors and synthetic expressions.
+  the feed process and are not vendored here. The old frontend test
+  fixture (`tests/frontend-fixture.js`) is no longer used by any test and
+  is kept only because the push tooling cannot delete files.
 - Controller: xiaobao's MIT-licensed `istore_backend.lua`, obtained by the
   wrapper from
   `https://gist.github.com/puteulanus/1c180fae6bccd25e57eb6d30b7aa28aa`, followed
   by the existing `wrt_core/patches/istore_backend-lua.patch`. Its copyright
   header is retained; see `LICENSE-controller`.
 - Local modifications: `s20p_dashboard.lua`, `s20p_ports.lua`, the bounded
-  controller response adapter, metadata-gated frontend labels and the JS cache
-  version suffix. Authentication and network configuration are preserved.
+  controller response adapter and the JS cache version suffix. The Lua
+  adapters still serve `dashboardAdapter` metadata in the status and
+  statistics responses, but the upstream frontend does not consume it.
+  Authentication and network configuration are preserved.
 
 `ci/dashboard.py prepare` runs **after** `apply_custom_feed_patches()`. Therefore
 the JS input already includes the existing appfilter link, DSA link-state and
@@ -37,8 +42,8 @@ The reviewed raw template SHA256 is
 `5fb793c4a29900a8aa259e8374e43508a53b3bda060df9ec91022a497b57db39`;
 the reviewed app.js source SHA256 is
 `c55b5cff26691c597eefe43fec5b58510019181f44f6b523b18b6d056f06a2ce`;
-the generated frontend SHA256 is
-`2200bfd43cbbb9c66e2555d415d225fc14ab382c9a36f9f88fca40ca9ec90ab1`.
+the installed frontend SHA256 is the same value, because the builder ships
+the bytes unmodified.
 The loader stub, vendor chunk, card runtime, Fastnet install dialog and
 install client are pinned as-is:
 `aa8e96540810ea6069c28a19eea88e292b93741c78d4adbe7d88a69bc68e80d7`,
@@ -48,9 +53,10 @@ install client are pinned as-is:
 `69093162e54859c3a4665915ad302272ce8254b8436253144a16d03d61edb734`.
 
 Source drift stops preparation before any adapter file is written. A new
-frontend/template requires reviewing and rebasing the adapter; replacing a hash
-alone is not an acceptable update. The image and release gates bind all ten
-installed files to exact reviewed bytes and the same SquashFS digest.
+frontend/template requires reviewing the new bundle and re-pinning it;
+replacing a hash alone is not an acceptable update. The image and release
+gates bind all ten installed files to exact reviewed bytes and the same
+SquashFS digest.
 
 ## Checks
 

@@ -36,7 +36,9 @@ PAYLOAD_FILES = {
 }
 FRONTEND = "/www/luci-static/quickstart/app.js"
 FRONTEND_SOURCE = "htdocs/luci-static/quickstart/app.js"
-FRONTEND_SHA = "2200bfd43cbbb9c66e2555d415d225fc14ab382c9a36f9f88fca40ca9ec90ab1"
+# The frontend is shipped unmodified: the generated hash is the reviewed
+# upstream app.js source hash (the passthrough builder copies the bytes).
+FRONTEND_SHA = "c55b5cff26691c597eefe43fec5b58510019181f44f6b523b18b6d056f06a2ce"
 # Installed frontend chunks pinned as-is (installed path -> SOURCE_PINS key).
 PINNED_FRONTEND_FILES = {
     "/www/luci-static/quickstart/index.js": "htdocs/luci-static/quickstart/index.js",
@@ -73,7 +75,7 @@ def report(payload_sha):
                  for path, key in PINNED_FRONTEND_FILES.items())
     return {"schema_version": 1, "status": "pass", "rootfs_sha256": payload_sha,
             "policy_sha256": policy_hash(), "files": sorted(files, key=lambda row: row["path"]),
-            "scope": "ten exact installed files; authenticated read-only adapters; no network configuration"}
+            "scope": "ten exact installed files; upstream frontend shipped unmodified; authenticated read-only adapters; no network configuration"}
 
 
 def verify_report(value, payload_sha):

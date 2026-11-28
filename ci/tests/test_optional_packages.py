@@ -388,7 +388,7 @@ class OptionalPackagePolicyTests(unittest.TestCase):
         gate.original = selected
         gate.policy["required_packages"] = []
         kernel = dict(selected["kernel"])
-        kernel["version"] = "6.12.112~" + "b" * 32 + "-r1"
+        kernel["version"] = "6.12.116~" + "b" * 32 + "-r1"
         actual = {"kernel": kernel, "base-files": selected["base-files"]}
         inventory = self.temporary_path("packages.json")
         inventory.write_text(json.dumps(list(actual.values())))
@@ -411,7 +411,7 @@ class OptionalPackagePolicyTests(unittest.TestCase):
         gate.original = selected
         gate.policy["required_packages"] = []
         kernel = dict(selected["kernel"])
-        kernel["version"] = "6.12.112~" + "b" * 32 + "-r1"
+        kernel["version"] = "6.12.116~" + "b" * 32 + "-r1"
         actual = {"kernel": kernel}
         inventory = self.temporary_path("packages.json")
         inventory.write_text(json.dumps(list(actual.values())))

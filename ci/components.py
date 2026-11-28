@@ -20,6 +20,15 @@ COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 CA_REPOSITORY = "immortalwrt/immortalwrt"
 QUICKSTART_REPOSITORY = "kenzok8/small-package"
 QUICKSTART_PREBUILT_ORIGIN = "https://github.com/linkease/istore-packages/releases/download/prebuilt/"
+# Upstream moved QuickStart releases to its own repo in kenzok8/small-package
+# bed39753 (2026-11-13, with the 0.17.1-rc20261028 bump): a current recipe
+# points at istoreos/quickstart releases, one directory per version. The two
+# origins serve different roles: the upstream origin is what a current recipe
+# declares, the prebuilt origin is where the reviewed 0.13.0 bytes still live
+# — istoreos has no v0.13.0 release. The hash pin, not the URL, decides which
+# bytes are accepted.
+QUICKSTART_UPSTREAM_ORIGIN = "https://github.com/istoreos/quickstart/releases/download/v$(PKG_VERSION)/"
+QUICKSTART_ORIGINS = (QUICKSTART_UPSTREAM_ORIGIN, QUICKSTART_PREBUILT_ORIGIN)
 QUICKSTART_SOURCE_NAME = "$(PKG_NAME)-binary-$(PKG_VERSION).tar.gz"
 SECURITY_POLICY = HERE / "security" / "go-x509.json"
 
@@ -112,6 +121,22 @@ def ca_version(data):
     return int(date), int(release)
 
 
+def quickstart_archive_urls(version_text):
+    """The two official locations a reviewed archive of this version may live at."""
+    return (QUICKSTART_PREBUILT_ORIGIN + "quickstart-binary-" + version_text + ".tar.gz",
+            "https://github.com/istoreos/quickstart/releases/download/v" + version_text
+            + "/quickstart-binary-" + version_text + ".tar.gz")
+
+
+def quickstart_source_url_for(archive_url, version_text):
+    """PKG_SOURCE_URL value that fetches the given reviewed archive."""
+    if archive_url == quickstart_archive_urls(version_text)[0]:
+        return QUICKSTART_PREBUILT_ORIGIN
+    if archive_url == quickstart_archive_urls(version_text)[1]:
+        return QUICKSTART_UPSTREAM_ORIGIN
+    raise ValueError("reviewed QuickStart archive has an unknown origin")
+
+
 def quickstart_reviewed_archives():
     """Reviewed QuickStart prebuilt bytes; upstream bumps are not adopted implicitly.
 
@@ -130,15 +155,16 @@ def quickstart_reviewed_archives():
                                                      "source_archive_sha256", "security_exception_id", "reason"}):
             raise ValueError("invalid reviewed QuickStart prebuilt entry")
         release = version(row["version"])
-        url = QUICKSTART_PREBUILT_ORIGIN + "quickstart-binary-" + row["version"] + ".tar.gz"
         exception = exceptions.get(row["security_exception_id"])
-        if row["source_archive_url"] != url or not SHA.fullmatch(row["source_archive_sha256"]) \
+        if row["source_archive_url"] not in quickstart_archive_urls(row["version"]) \
+                or not SHA.fullmatch(row["source_archive_sha256"]) \
                 or not isinstance(row["reason"], str) or not row["reason"].strip():
             raise ValueError("reviewed QuickStart prebuilt entry lacks an exact security exception")
         # A patched archive needs no exception: the image gate still verifies the
         # bytes. An unpatched one may only be pinned through an exact exception.
+        # The exception must name the same archive URL as the entry itself.
         if row["security_exception_id"] is not None and (
-                not isinstance(exception, dict) or exception.get("source_archive_url") != url
+                not isinstance(exception, dict) or exception.get("source_archive_url") != row["source_archive_url"]
                 or exception.get("source_archive_sha256") != row["source_archive_sha256"]):
             raise ValueError("reviewed QuickStart prebuilt entry lacks an exact security exception")
         if release in seen:
@@ -167,8 +193,8 @@ def pin_quickstart_recipe(data, selected):
     """Bind the prepared recipe to reviewed bytes instead of every upstream bump."""
     if field(data, "PKG_SOURCE") != QUICKSTART_SOURCE_NAME:
         raise ValueError("QuickStart prebuilt filename layout changed; review the pin")
-    if field(data, "PKG_SOURCE_URL") != QUICKSTART_PREBUILT_ORIGIN:
-        raise ValueError("QuickStart must use the official prebuilt origin")
+    if field(data, "PKG_SOURCE_URL") not in QUICKSTART_ORIGINS:
+        raise ValueError("QuickStart must use an official prebuilt origin")
     locked_version = field(data, "PKG_VERSION")
     locked_hash = field(data, "PKG_HASH")
     status = "upstream-reviewed"
@@ -177,6 +203,12 @@ def pin_quickstart_recipe(data, selected):
         for name, target in (("PKG_VERSION", selected["version"]),
                              ("PKG_HASH", selected["source_archive_sha256"])):
             data = replace_field(data, name, target)
+    # Bind the fetch location to the reviewed bytes too: upstream now points at
+    # istoreos, but the reviewed 0.13.0 archive only exists at the linkease
+    # prebuilt origin, so a pinned recipe left pointing at istoreos would 404.
+    source_url = quickstart_source_url_for(selected["source_archive_url"], selected["version"])
+    if field(data, "PKG_SOURCE_URL") != source_url:
+        data = replace_field(data, "PKG_SOURCE_URL", source_url)
     return data, {"status": status, "version": selected["version"],
                   "source_archive_url": selected["source_archive_url"],
                   "source_archive_sha256": selected["source_archive_sha256"],
@@ -264,8 +296,8 @@ def validate(value):
             raise ValueError("component source archive SHA256 required")
         if key == "quickstart":
             version(field(recipe, "PKG_VERSION"))
-            if field(recipe, "PKG_SOURCE_URL") != QUICKSTART_PREBUILT_ORIGIN:
-                raise ValueError("QuickStart must use the official prebuilt origin")
+            if field(recipe, "PKG_SOURCE_URL") not in QUICKSTART_ORIGINS:
+                raise ValueError("QuickStart must use an official prebuilt origin")
             if field(recipe, "PKG_SOURCE") != QUICKSTART_SOURCE_NAME:
                 raise ValueError("QuickStart prebuilt filename layout changed; review the pin")
     go = value["go"]

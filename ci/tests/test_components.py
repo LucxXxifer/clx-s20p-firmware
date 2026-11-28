@@ -179,6 +179,49 @@ class ComponentTests(unittest.TestCase):
         self.assertEqual(result['quickstart']['status'], 'reviewed-holdback')
         self.assertEqual(result['quickstart']['upstream_version'], '0.13.1')
 
+    def test_istoreos_upstream_recipe_is_pinned_to_linkease_reviewed_archive(self):
+        # Upstream moved to istoreos in kenzok8/small-package bed39753, but the
+        # reviewed 0.13.0 bytes only exist at the linkease prebuilt origin
+        # (istoreos has no v0.13.0 release), so the pin must rewrite the fetch
+        # location back to linkease or the pinned download would 404.
+        recipe = quickstart_upload('0.13.1', 'f' * 64, origin=components.QUICKSTART_UPSTREAM_ORIGIN)
+        root, _, result = self.run_prepare(recipe)
+        prepared = (root / 'feeds/custom_feed/quickstart/Makefile').read_text()
+        pin = components.reviewed_quickstart_archive((0, 13, 1))
+        self.assertIn('PKG_VERSION:=' + pin['version'] + '\n', prepared)
+        self.assertIn('PKG_HASH:=' + pin['source_archive_sha256'] + '\n', prepared)
+        self.assertIn('PKG_SOURCE_URL:=' + components.QUICKSTART_PREBUILT_ORIGIN + '\n', prepared)
+        self.assertNotIn(components.QUICKSTART_UPSTREAM_ORIGIN, prepared)
+        self.assertEqual(result['quickstart']['status'], 'reviewed-holdback')
+        self.assertEqual(result['quickstart']['upstream_version'], '0.13.1')
+
+    def test_istoreos_rc_recipe_is_still_rejected_at_version(self):
+        recipe = quickstart_upload('0.17.1-rc20261028', 'f' * 64,
+                                   origin=components.QUICKSTART_UPSTREAM_ORIGIN).decode()
+        recipe = recipe.replace("PKG_VERSION:=0.17.1-rc20261028\n",
+                                "PKG_VERSION:=0.17.1-rc20261028\n"
+                                "PKG_VERSION:=$(subst -rc,_rc,$(PKG_VERSION))\n", 1)
+        with self.assertRaisesRegex(ValueError, "stable three-part"):
+            self.run_prepare(recipe.encode())
+
+    def test_reviewed_archive_entry_may_live_at_either_official_origin(self):
+        policy = json.loads(components.SECURITY_POLICY.read_text())
+        policy['reviewed_prebuilt_archives'].append({
+            'version': '0.14.0',
+            'source_archive_url': components.quickstart_archive_urls('0.14.0')[1],
+            'source_archive_sha256': 'a' * 64,
+            'security_exception_id': None,
+            'reason': 'patched upstream rebuild reviewed'})
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / 'go-x509.json'
+            path.write_text(json.dumps(policy))
+            with patch.object(components, 'SECURITY_POLICY', path):
+                rows = components.quickstart_reviewed_archives()
+                self.assertEqual([row['version'] for row in rows], ['0.13.0', '0.14.0'])
+                self.assertEqual(
+                    components.reviewed_quickstart_archive((0, 14, 0))['source_archive_url'],
+                    components.quickstart_archive_urls('0.14.0')[1])
+
     def test_omitted_adguard_does_not_resolve_or_download_a_release(self):
         value = inputs()
         releases = [{'stable': True, 'version': row['version'],

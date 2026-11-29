@@ -71,6 +71,10 @@ class BuildRevisionTests(unittest.TestCase):
         self.assertLess(text.index(invocation), text.index("bash ./build.sh S20P-WIFI-YES ''"))
         self.assertLess(text.index('bash ./wrt_core/pre_clone_action.sh'), text.index(invocation))
 
+    def test_build_script_invokes_update_entrypoint_through_bash(self):
+        text = (REPO / "build.sh").read_text()
+        self.assertIn('bash "$BASE_PATH/update.sh" "$REPO_URL"', text)
+
     def test_workflow_syntax_check_fails_for_each_shell_script(self):
         workflow = (REPO / ".github/workflows/s20p-daily.yml").read_text()
         expected_files = ('ci/build.sh', 'ci/setup-runner.sh',

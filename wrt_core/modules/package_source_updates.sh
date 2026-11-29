@@ -2,6 +2,10 @@
 # install_feeds 前的软件包源码替换与补齐。
 
 update_golang() {
+    if [[ ${S20P_AUTOBUILD:-0} == 1 ]]; then
+        echo "S20P CI will retain the versioned Go host recipes from the upstream packages feed."
+        return 0
+    fi
     if [[ -d ./feeds/packages/lang/golang ]]; then
         echo "正在更新 golang 软件包..."
         \rm -rf ./feeds/packages/lang/golang

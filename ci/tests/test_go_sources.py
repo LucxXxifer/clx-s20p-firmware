@@ -13,8 +13,7 @@ UPDATES = ROOT / "wrt_core/modules/package_source_updates.sh"
 
 class GoSourceTests(unittest.TestCase):
     def run_update(self, root, ci=True):
-        env = {**os.environ, "S20P_AUTOBUILD": "1" if ci else "0",
-               "S20P_CI_DIR": str(ROOT / "ci")}
+        env = {**os.environ, "S20P_AUTOBUILD": "1" if ci else "0"}
         return subprocess.run(["bash", "-c",
             'source "$1"; git_retry() { return 71; }; GOLANG_BRANCH=26.x; GOLANG_REPO=https://example.invalid/go; update_golang',
             "go-test", str(UPDATES)], cwd=root, env=env, capture_output=True, text=True)
@@ -42,6 +41,28 @@ class GoSourceTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(compiler.exists())
             self.assertIn("克隆 golang", result.stdout + result.stderr)
+
+    def test_ci_keeps_the_upstream_versioned_go_recipes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            compiler = self.tree(root)
+            recipes = {
+                path.relative_to(root): path.read_bytes()
+                for path in (root / "feeds/packages/lang/golang").rglob("*")
+                if path.is_file()
+            }
+            result = self.run_update(root, ci=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("retain", result.stdout)
+            self.assertTrue(compiler.is_file())
+            self.assertEqual(
+                recipes,
+                {
+                    path.relative_to(root): path.read_bytes()
+                    for path in (root / "feeds/packages/lang/golang").rglob("*")
+                    if path.is_file()
+                },
+            )
 
 
 class GoHostDependencyTests(unittest.TestCase):

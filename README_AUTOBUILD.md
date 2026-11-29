@@ -1,6 +1,6 @@
 # CLX-S20P 主線韌體每日編譯
 
-> **目前流程（2026-11-29）：** workflow 每日追蹤 ImmortalWrt 25.12 上游 HEAD；手動觸發亦建置當前 HEAD。`force` 僅為相容保留輸入，不會選擇固定來源或改變來源。
+> **目前流程（2026-11-29）：** workflow 每日追蹤 ImmortalWrt 25.12 上游 HEAD；手動觸發亦建置當前 HEAD，但預設只驗證、不發布。只有明確勾選 `publish_prerelease`，手動驗證成功後才會發布候選版。`force` 僅為相容保留輸入，不會選擇固定來源或改變來源。
 >
 > - **檢查**：保留 kernel 預期版本、mobile USB 必需套件在設定及同批簽名 feeds 中齊備、映像與 signed-feed 證據有效。建置或檢查失敗時不發布候選版。
 > - **發布**：核對精確 run／attempt、wrapper commit、artifact API digest 與下載 ZIP digest，驗證 bundle checksum，再產生 `INSTALLATION.md` 及最終 `SHA256SUMS`。Release 僅含 bundle、安裝說明、校驗檔三項資產，並以 prerelease 發布；硬件驗收仍須另做。
@@ -12,7 +12,7 @@
 
 2026-10-31 固定來源正式版使用當時的固定來源模式建置；目前 workflow 已移除 `fixed=true` 與 `ci/fixed/` 流程，保留該 release 的既有下載及驗證記錄。
 
-每日排程及手動觸發均以當前上游 HEAD 建置；`force` 是相容保留欄位，不會切換來源。新候選通過現行 minimal checks 後才發布 rolling prerelease，正式發布及硬件驗收仍是不同決定。
+每日排程及手動觸發均以當前上游 HEAD 建置；手動觸發只在明確勾選 `publish_prerelease` 後才會發布 rolling prerelease。`force` 是相容保留欄位，不會切換來源。正式發布及硬件驗收仍是不同決定。
 
 ## 2026-10-30／31 歷史建置政策與固定版記錄
 

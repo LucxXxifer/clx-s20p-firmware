@@ -12,6 +12,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_prerelease:
+        description: Publish a prerelease after a fully passing validation run
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -70,6 +75,7 @@ jobs:
         run: |
           for f in ci/build.sh ci/setup-runner.sh ci/verify-build-revision.sh build.sh; do bash -n "$f" || exit 1; done
           python3 -m py_compile ci/minimal-check.py
+          python3 -m unittest ci.tests.test_go_sources.GoSourceTests ci.tests.test_workflow_publish_gate -v
 
       - name: Install reviewed runner dependencies
         if: ${{ steps.resolve.outputs.should_build == 'true' }}
@@ -134,7 +140,7 @@ jobs:
   publish-rolling-a-prerelease:
     name: 發布 CLX-S20P 主線韌體候選版
     needs: build
-    if: ${{ needs.build.result == 'success' && needs.build.outputs.publish_candidate == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ needs.build.result == 'success' && needs.build.outputs.publish_candidate == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_prerelease)) }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read

@@ -63,7 +63,6 @@ source "$SCRIPT_DIR/modules/feeds.sh"
 source "$SCRIPT_DIR/modules/custom_feed.sh"
 source "$SCRIPT_DIR/modules/verify.sh"
 source "$SCRIPT_DIR/modules/docker.sh"
-source "$SCRIPT_DIR/modules/cups.sh"
 source "$SCRIPT_DIR/modules/feed_source_fixes.sh"
 source "$SCRIPT_DIR/modules/package_source_updates.sh"
 source "$SCRIPT_DIR/modules/target_fixes.sh"
@@ -116,7 +115,6 @@ stage_pre_install_source_fixes() {
     change_cpuusage
     update_tcping
     add_ax6600_led
-    set_custom_task
     apply_passwall_tweaks
     update_nss_pbuf_performance
     set_build_signature
@@ -139,8 +137,6 @@ stage_pre_install_source_fixes() {
     else
         echo "Skipping Dockerman source update: effective fragments do not include docker_deps."
     fi
-    set_nginx_default_config
-    update_uwsgi_limit_as
     update_nginx_ubus_module
     check_default_settings
     verify_native_apk_repository_support
@@ -157,32 +153,13 @@ stage_feeds_install() {
 stage_post_install_package_fixes() {
     # 这里处理已安装到 package/feeds/* 的包和最终一致性检查。
     verify_custom_feed_installed_paths
+    select_go_requirement
     if docker_stack_patches_enabled; then
         docker_stack_sync_nftables_compat "$BUILD_DIR" "0"
     else
         echo "Skipping Docker nftables compatibility patches: effective fragments do not include docker_deps."
     fi
-    fix_cups_libcups_avahi_depends
-    fix_easytier_lua
-    update_adguardhome
-    update_script_priority
-    update_geoip
-    fix_openssl_ktls
-    fix_netfilter_kmod_clash
     fix_quectel_cm
-    install_pbr_cmcc
-    fix_pbr_ip_forward
-    apply_custom_feed_patches
-    if [[ ${S20P_AUTOBUILD:-0} == 1 ]]; then
-        python3 "${S20P_CI_DIR:?}/components.py" prepare --source-root "$BUILD_DIR" \
-            --inputs "${S20P_COMPONENT_INPUTS:?}" \
-            --output "${S20P_CAPTURE_DIR:?}/provenance/component-preparation.json" || return 1
-        python3 "${S20P_CI_DIR:?}/dashboard.py" prepare --source-root "$BUILD_DIR" || return 1
-        if [[ ${S20P_APPLICATION_POLICY:-legacy} == minimal-20261031 ]]; then
-            python3 "${S20P_CI_DIR:?}/minimal_security.py" prepare --source-root "$BUILD_DIR" \
-                --output "${S20P_CAPTURE_DIR:?}/provenance/minimal-security-preparation.json" || return 1
-        fi
-    fi
     # apply_hash_fixes
 }
 

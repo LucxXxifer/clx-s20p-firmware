@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reviewed local dependency list; never execute a fetched setup script as root.
+# Use the local dependency list; never execute a fetched setup script as root.
 set -euo pipefail
 [[ $(uname -s) == Linux ]] || { echo 'This builder requires Linux.' >&2; exit 1; }
 # shellcheck source=/dev/null

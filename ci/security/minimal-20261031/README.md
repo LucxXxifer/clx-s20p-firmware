@@ -20,22 +20,3 @@ patches. Image/release gates bind the profile, wrapper and prepared-source
 manifests, installed package versions, and exact ACL bytes. The complete package
 and signature gates still apply. No claim of complete vulnerability remediation,
 HTTP authentication regression or hardware acceptance follows from these checks.
-
-For an isolated native source regression, obtain official libubox
-`7dd127841e82eb1cfb61185da37dde7b9bd9ba6d` (the frozen system recipe's source)
-and run from the repository root:
-
-```sh
-python3 ci/security/minimal-20261031/native-regression.py \
-  --libubox /absolute/path/to/libubox-7dd127841e82eb1cfb61185da37dde7b9bd9ba6d \
-  --output /absolute/path/to/native-regression.json
-```
-
-The runner verifies all used libubox sources/headers against manifest hashes,
-applies the actual official uhttpd patch, extracts its unchanged validator,
-compiles it with AddressSanitizer and UndefinedBehaviorSanitizer, and executes
-11 real blobmsg cases: null/non-array legacy semantics, empty array, valid strings,
-integer, boolean, nested object/array, unterminated string, and mixed entries.
-This tests the upstream validator on the host, not a fake implementation, HTTP
-endpoint or live router. No network or persistent host installation is performed
-by the runner. Full target compilation and same-build verification remain required.

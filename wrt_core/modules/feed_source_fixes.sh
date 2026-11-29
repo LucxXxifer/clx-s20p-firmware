@@ -296,15 +296,6 @@ update_lucky() {
         return 0
     fi
 
-    # Preservation builds recover r26 assets and use a reviewed, hashed core;
-    # other wrapper builds retain their existing latest-release behavior.
-    if [[ ${S20P_AUTOBUILD:-0} == 1 ]]; then
-        python3 "${S20P_CI_DIR:?}/lucky_release.py" --lock "${S20P_SOURCE_LOCK:?}" \
-            --core "$makefile_path" --luci "$luci_app_lucky_dir/Makefile" || return
-        echo "S20P Lucky 已应用固定来源与 SHA256，未查询最新版本。"
-        return 0
-    fi
-
     local release_info
     if ! release_info=$(resolve_latest_lucky_release); then
         echo "Warning: Lucky 最新版本解析失败，保留上游下载配置。" >&2

@@ -71,10 +71,34 @@ class BuildRevisionTests(unittest.TestCase):
         self.assertLess(text.index(invocation), text.index("bash ./build.sh S20P-WIFI-YES ''"))
         self.assertLess(text.index('bash ./wrt_core/pre_clone_action.sh'), text.index(invocation))
 
-    def test_guard_is_syntax_checked_by_the_workflow(self):
+    def test_workflow_syntax_check_fails_for_each_shell_script(self):
         workflow = (REPO / ".github/workflows/s20p-daily.yml").read_text()
-        self.assertIn('bash -n ci/build.sh ci/capture.sh ci/setup-runner.sh ci/verify-build-revision.sh build.sh',
-                      workflow)
+        expected_files = ('ci/build.sh', 'ci/setup-runner.sh',
+                          'ci/verify-build-revision.sh', 'build.sh')
+        loops = [line.strip() for line in workflow.splitlines()
+                 if line.strip().startswith('for f in ')]
+        self.assertEqual(len(loops), 1, workflow)
+        syntax_loop = loops[0]
+        self.assertEqual(syntax_loop,
+                         'for f in {}; do bash -n "$f" || exit 1; done'.format(
+                             ' '.join(expected_files)), workflow)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            files = [Path(temporary) / 'script-{}.sh'.format(index)
+                     for index in range(len(expected_files))]
+            fixture_loop = syntax_loop.replace(' '.join(expected_files),
+                                               ' '.join(str(path) for path in files))
+            for invalid_index in (1, 2, 3):
+                for path in files:
+                    path.write_text(':\n')
+                files[invalid_index].write_text('if\n')
+                result = subprocess.run(['bash', '-c', fixture_loop],
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0,
+                                    'script {} passed syntax check'.format(invalid_index + 1))
+
+        autobuild = (REPO / 'README_AUTOBUILD.md').read_text()
+        self.assertIn(syntax_loop, autobuild)
         syntax = subprocess.run(['bash', '-n', str(GUARD)], capture_output=True, text=True)
         self.assertEqual(syntax.returncode, 0, syntax.stderr)
 

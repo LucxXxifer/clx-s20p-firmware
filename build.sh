@@ -619,12 +619,6 @@ DOCKER_STACK_PATCHES_ENABLED="$DOCKER_STACK_PATCHES_ENABLED" \
     HONK_PACKAGES_ENABLED="$HONK_PACKAGES_ENABLED" \
     "$BASE_PATH/update.sh" "$REPO_URL" "$REPO_BRANCH" "$BUILD_DIR" "$COMMIT_HASH"
 
-if [[ ${S20P_AUTOBUILD:-0} == 1 && -z ${S20P_COMPONENT_INPUTS:-} ]]; then
-    # Exact historical recovery only. Daily inputs retain their resolved recipes.
-    python3 "$REPO_ROOT/ci/original_recipe_pins.py" --lock "$S20P_SOURCE_LOCK" \
-        --feed "$BASE_PATH/../$BUILD_DIR/custom_feed"
-fi
-
 # 机型 files 覆盖层：wrt_core/files/<机型名>/ → 构建树 files/
 if [[ -d "$BASE_PATH/files/$Dev" ]]; then
     mkdir -p "$BASE_PATH/../$BUILD_DIR/files"
@@ -648,33 +642,12 @@ verify_honk_config .config "$HONK_PACKAGES_ENABLED"
 if [[ ${S20P_AUTOBUILD:-0} == 1 ]]; then
     [[ $Dev == S20P-WIFI-YES && -z ${REMOVE_CONFIG_FRAGMENTS:-} ]] || exit 1
     mkdir -p "$S20P_CAPTURE_DIR/provenance"
-    upstream_evidence_args=()
-    if [[ -n ${S20P_UPSTREAM_EVIDENCE:-} ]]; then
-        upstream_evidence_args+=(--upstream-evidence "$S20P_UPSTREAM_EVIDENCE")
-    fi
     python3 "$REPO_ROOT/ci/verify_go_host_deps.py" --config .config \
         --package-info "$PWD/tmp/.packageinfo" --source-root "$PWD" \
         --output "$S20P_CAPTURE_DIR/provenance/go-host-dependencies.json"
-    python3 "$REPO_ROOT/ci/preservation.py" config --config .config \
-        --application-selection \
-        --application-policy "${S20P_APPLICATION_POLICY:-legacy}" \
-        --baseline-dir "${S20P_BASELINE_DIR:-$REPO_ROOT/ci/baseline}" \
-        --optional-packages "$REPO_ROOT/ci/mobile-usb-packages.txt" \
-        --package-info "$PWD/tmp/.packageinfo" \
-        --source-lock "$S20P_SOURCE_LOCK" \
-        "${upstream_evidence_args[@]}" \
-        --output "$S20P_CAPTURE_DIR/provenance/config-gate.json"
-    python3 "$REPO_ROOT/ci/provenance.py" "$PWD" \
-        --lock "$S20P_SOURCE_LOCK" --wrapper "$REPO_ROOT" \
-        "${upstream_evidence_args[@]}" \
-        --output "$S20P_CAPTURE_DIR/provenance/source-lock.json"
-    # Record what the prepared recipes declare *before* make runs. The image gate
-    # uses it to attribute a version/data rotation to the reviewed upstream recipe
-    # instead of demanding a new per-day approval for the same upstream bump.
-    python3 "$REPO_ROOT/ci/upstream_rotation.py" index \
-        --prepared "$S20P_CAPTURE_DIR/provenance/prepared-source-files.json" \
-        --tree "$PWD" \
-        --output "$S20P_CAPTURE_DIR/provenance/recipe-index.json"
+    python3 "$REPO_ROOT/ci/minimal-check.py" --config .config \
+        --mobile-usb-packages "$REPO_ROOT/ci/mobile-usb-packages.txt" \
+        --evidence-dir "$S20P_CAPTURE_DIR" --config-only
 fi
 
 if [[ $Build_Mod == "debug" ]]; then
@@ -701,7 +674,7 @@ make -j$(($(nproc) + 1)) || make -j1 V=s
 
 # Capture the complete same-build repository before firmware moves or make clean.
 if [[ ${S20P_AUTOBUILD:-0} == 1 ]]; then
-    "$REPO_ROOT/ci/capture.sh" "$PWD" "$S20P_CAPTURE_DIR"
+    python3 "$REPO_ROOT/ci/collect-evidence.py" "$PWD" "$S20P_CAPTURE_DIR"
 fi
 
 FIRMWARE_DIR="$BASE_PATH/../firmware"

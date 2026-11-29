@@ -15,12 +15,12 @@
 
 | 部分 | 上游與本專案的工作 |
 | --- | --- |
-| 建置框架 | 源自 [dqsq2e2/wrt_release](https://github.com/dqsq2e2/wrt_release)，本專案維護 S20P 建置、來源鎖定、驗證與發布流程。 |
+| 建置框架 | 源自 [dqsq2e2/wrt_release](https://github.com/dqsq2e2/wrt_release)，本專案維護 S20P 建置、上游 HEAD 追蹤、minimal 檢查與候選發布流程。 |
 | 系統來源 | [chasey-dev/immortalwrt-mt798x-rebase](https://github.com/chasey-dev/immortalwrt-mt798x-rebase) 的 `25.12` 分支，承接 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt)／[OpenWrt](https://github.com/openwrt/openwrt) 生態。 |
-| 安全修補 | 引用 OpenWrt 官方 uhttpd／Go／CA 修正及 LuCI 安全公告，按固定來源精確回補；詳見第 4 節。 |
+| 安全修補 | 2026-10-31 固定來源正式版包含 OpenWrt 官方 uhttpd／Go／CA 修正及 LuCI 安全公告對應修補；歷史細節見第 4 節及[安全建置記錄](docs/SECURITY-BUILD.md)。 |
 | U-Boot | [LucxXxifer/clx-s20p-uboot](https://github.com/LucxXxifer/clx-s20p-uboot) fork 自 [Yuzhii0718/bl-mt798x-dhcpd](https://github.com/Yuzhii0718/bl-mt798x-dhcpd)，沿用 `clx_s20` board、SP2 ATF 與網頁救援，加入 GPT 修復。 |
 
-最新韌體固定上游為 [`9f397975c7b47ce6986a6e39529d2f72fd5c729d`](https://github.com/chasey-dev/immortalwrt-mt798x-rebase/commit/9f397975c7b47ce6986a6e39529d2f72fd5c729d)。插件／feed 與 HTTP 輸入由[固定來源 manifest](ci/fixed/20261031/manifest.json)綁定；完整來源、套件與建置證據保存在該 Release 的同批封存。各上游作者署名及授權保留，倉庫授權見 [LICENSE](LICENSE)。
+2026-10-31 固定來源正式版所用上游為 [`9f397975c7b47ce6986a6e39529d2f72fd5c729d`](https://github.com/chasey-dev/immortalwrt-mt798x-rebase/commit/9f397975c7b47ce6986a6e39529d2f72fd5c729d)。該版插件／feed 與 HTTP 輸入見[10/31 正式版來源 manifest](https://github.com/LucxXxifer/clx-s20p-firmware/blob/29cf462408cbd103937827b210ca652e183e8045/ci/fixed/20261031/manifest.json)；完整來源、套件與建置證據保存在該 Release 的同批封存。各上游作者署名及授權保留，倉庫授權見 [LICENSE](LICENSE)。
 
 `網關：192.168.1.1
 賬號：root
@@ -66,6 +66,10 @@
 `網關：192.168.1.1`
 
 ## 4. 最新版：安全補丁＋精簡韌體
+
+### 現行每日建置與候選發布
+
+目前 workflow 以 ImmortalWrt 25.12 上游 HEAD 建置，不使用固定來源鎖。建置保留三項 minimal checks：kernel 版本符合預期、mobile USB 必需套件已啟用且齊備於同批簽名 feed、映像與套件 feed 的簽名證據有效。通過後只發布該次 run 的候選版：發布工作核對精確 run／attempt 與 artifact digest、驗證校驗碼，再提供同批 bundle、`INSTALLATION.md` 和 `SHA256SUMS` 三項資產。候選版不是 stable，仍須實機驗收；2026-10-31 固定來源正式版及其原始資產記錄保持不變。流程細節見[每日編譯說明](README_AUTOBUILD.md)。
 
 ### 韌體下載
 
@@ -144,4 +148,4 @@ README 引用範例（請替換版本與修改內容）：
 
 ---
 
-**韌體每日自動編譯目前已停用**，保留固定版下載；現有工作流程與建置政策可查閱 [Actions](https://github.com/LucxXxifer/clx-s20p-firmware/actions/workflows/s20p-daily.yml)及[編譯說明](README_AUTOBUILD.md)。[所有歷史版本](https://github.com/LucxXxifer/clx-s20p-firmware/releases)繼續保留。
+每日 workflow 設定為追蹤 25.12 上游 HEAD 並發布通過 minimal checks 的 rolling prerelease；不會自動提升為 stable 或刷機。現有發布與檢查流程見 [Actions](https://github.com/LucxXxifer/clx-s20p-firmware/actions/workflows/s20p-daily.yml) 及[編譯說明](README_AUTOBUILD.md)；2026-10-31 固定來源版及其他歷史版本繼續保留。

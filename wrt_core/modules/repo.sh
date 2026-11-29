@@ -44,8 +44,6 @@ reset_feeds_conf() {
         git reset --hard "$COMMIT_HASH"
         git checkout --detach "$COMMIT_HASH"
         [[ $(git rev-parse HEAD) == "$COMMIT_HASH" ]] || return 1
-        [[ -n ${S20P_LOCK_TOOL:-} && -n ${S20P_SOURCE_LOCK:-} ]] || return 1
-        python3 "$S20P_LOCK_TOOL" --lock "$S20P_SOURCE_LOCK" verify "$PWD" --expected "$REPO_URL"
         return
     fi
     # 所有源码修正都基于远端分支或指定提交的干净状态。

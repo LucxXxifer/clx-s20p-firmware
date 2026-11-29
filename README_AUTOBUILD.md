@@ -1,21 +1,20 @@
 # CLX-S20P 主線韌體每日編譯
 
-> **目前狀態：改為「回釘已審版本」策略並恢復每日編譯（2026-11-10）。**
+> **目前流程（2026-11-29）：** workflow 每日追蹤 ImmortalWrt 25.12 上游 HEAD；手動觸發亦建置當前 HEAD。`force` 僅為相容保留輸入，不會選擇固定來源或改變來源。
 >
-> - **背景**：上游 `quickstart-binary-0.13.1.tar.gz`（`f84ce3bf…`，2026-11-03 發布）內含的後端 ELF 仍以 **Go 1.25.0** 建置，低於 CVE-2026-111943（GO-2026-6809）在 **1.26.10／1.27.3** 的修正線。`go_security` 門禁在 run `42616271150` 正確攔下：`Go security gate: unpatched or unreviewed Go version: go1.25.0`。這是真陽性判定，不是 CI 缺陷。
-> - **新策略（回釘 hold-back）**：每日 resolver 不再自動接受上游任何 QuickStart 二進位 bump。`ci/security/go-x509.json` 新增 `reviewed_prebuilt_archives`；`ci/components.py` 只使用清單內已審核的確切封存，上游升到未審版本時自動回釘到「不新於鎖定版本的最新已審封存」（目前 `0.13.0`／`40eeaba1…`），並在 `component-preparation.json` 與發布說明標明 `reviewed-holdback` 與上游版本。離線預編譯 daemon 自帶 Go 工具鏈，版本號無法證明其編譯器，因此只能以精確位元組審核，不能靠版本字串放行。
-> - **未放寬任何校驗**：例外仍只覆蓋 0.13.0 的精確 binary（`64d4fc08…`）；`PKG_HASH`、官方來源 origin、Go 版本門檻、x509 SPKI 常數、pin／merge-base 比對全部不變。影像門禁另新增一道檢查：`quickstart` 套件版本必須等於已審 pin，否則 `component_gate` 失敗。
-> - **恢復上游版本的方式**（無需改程式）：上游以 Go ≥1.26.10 重建 prebuilt 後，把新封存加進 `reviewed_prebuilt_archives`（`security_exception_id` 填 `null` 表示已修補、不需例外）→ 下次解析自動採用新版本。清單每筆都必須與 `source_archive_url` 的檔名、SHA256 完全對應，且未修補者必須指向既有的精確例外。
-> - **上游問題**：[istoreos/quickstart#16](https://github.com/istoreos/quickstart/issues/16)，請求以 Go ≥1.26.10（或 ≥1.27.3）重建並重新發布 prebuilt。這條回釘是上游修好前的可控狀態，不是放行未修補二進位。
-> - **歷史**：暫停期間（2026-11-10 07:50 起）曾以 `gh workflow disable` 停用排程；本次改動後重新啟用。停用與回釘都沒有刪除校驗步驟、跳過測試或使用 `continue-on-error`。
+> - **檢查**：保留 kernel 預期版本、mobile USB 必需套件在設定及同批簽名 feeds 中齊備、映像與 signed-feed 證據有效。建置或檢查失敗時不發布候選版。
+> - **發布**：核對精確 run／attempt、wrapper commit、artifact API digest 與下載 ZIP digest，驗證 bundle checksum，再產生 `INSTALLATION.md` 及最終 `SHA256SUMS`。Release 僅含 bundle、安裝說明、校驗檔三項資產，並以 prerelease 發布；硬件驗收仍須另做。
+> - **歷史版本**：2026-10-31 固定來源正式版及其成品／發布證據保持不變。下方有日期的政策與驗收數據是歷史記錄，不是現行 gate。
 
 目前正式下載入口為[CLX-S20P 主線韌體 2026-10-31 固定來源正式版](https://github.com/LucxXxifer/clx-s20p-firmware/releases/tag/s20p-a-25.12-fixed-candidate-41083116478-1-9f397975)（run `41083116478`）。維護者已將此 release 正式發布並設為 Latest；原始 tag、映像內容與同批封存保持不變，`live_acceptance=not-run`、`stable_eligible=false` 及 QuickStart 未修補例外仍如實保留。正式發布不等於實機／長期穩定性驗收；三個保留版本見[首頁](README.md#韌體下載)。本文件以下說明自動編譯政策，並不自動把新候選提升為正式版。
 
 三個已發布版本的 `.bin` 下載檔名統一為 `clx-s20p-<upstream8>-<YYYYMMDD>-sysupgrade.bin`，日期採 Asia/Shanghai 發布日；最新檔名為 `clx-s20p-9f397975-20261031-sysupgrade.bin`。此調整只變更下載名稱及配套清單／說明，映像 SHA256 與原始 run 證據不變，不需重新編譯。
 
-新增固定來源模式：Actions → **Run workflow → fixed=true** 使用 `ci/fixed/20261030/manifest.json`，固定 run `41031102553` 的系統、31 個插件／feed、CA／Go／QuickStart、5 份 wrapper HTTP 輸入及 Debian Snapshot CA 原始封存。封存 SHA256 必須與固定 CA recipe 的上游 `PKG_HASH` 一致，並核對 Snapshot SHA-1 內容位址；固定建置會將同一封存放入 OpenWrt `dl/` 快取，避免 Debian pool 原 URL 下架後編譯階段再次下載失敗。HTTP 內容按精確 URL／SHA256 重播，未知下載、內容竄改、未完整消耗輸入均停止；仍經原來源、簽章、ABI、面板、安全與精確差異驗收。固定模式不查詢新版元件，不採 rolling 的前次 head 作為版本選擇；仍驗證來源基準 ancestry。排程仍使用每日追新的 rolling 模式。固定輸入與 runner 工具鏈完全可重現是不同承諾；此模式不保證二進位逐位一致。
+2026-10-31 固定來源正式版使用當時的固定來源模式建置；目前 workflow 已移除 `fixed=true` 與 `ci/fixed/` 流程，保留該 release 的既有下載及驗證記錄。
 
-固定模式成功後另建 `s20p-a-25.12-fixed-candidate-…` prerelease，保存完整同批套件與證據，不改寫歷史 release。維護者可另外決定正式發布，但不因此改寫成品或驗收事實；既有 QuickStart 精確舊版例外依然公開。一般 `fixed=false`／每日排程維持最新穩定元件政策，`force=true` 只在修正原因後要求重新建置。
+每日排程及手動觸發均以當前上游 HEAD 建置；`force` 是相容保留欄位，不會切換來源。新候選通過現行 minimal checks 後才發布 rolling prerelease，正式發布及硬件驗收仍是不同決定。
+
+## 2026-10-30／31 歷史建置政策與固定版記錄
 
 2026-10-30 每日建置政策：系統和全部已選第三方插件一併追蹤，移除 Honk／TingReader，暫不預裝 AdGuard Home，加入控制面板修復。CA 下限為 `20260816-r2`，Go 下限為 1.26.10／1.27.3；採用相容上游與官方穩定版本中較新的版本，不為復刻而降版。實際 image ELF 仍檢查 Go build info／x509 拒絕清單。
 
@@ -46,12 +45,10 @@ Honk、TingReader、Lucky、AdGuard Home 等未編入的專用來源不會觸發
 
 ## 觸發方式
 
-- `.github/workflows/s20p-daily.yml`：每日 **04:20 Asia/Shanghai（20:20 UTC）**，並支援 Actions → Run workflow；定時 workflow 僅在 repository 的 default branch 上運行，所以 rolling `main` 必須設為 default branch 並啟用此 workflow，排程才會生效。**（2026-11-10 起暫停，見頂部狀態區塊；cron 與 workflow 檔案內容未變，僅以 `gh workflow disable` 停用。）**
-- 每次執行解析系統完整 head SHA、插件來源及安全元件，產生組合 fingerprint。同 wrapper＋系統 SHA＋元件 fingerprint 已嘗試過時跳過編譯；系統未更新而插件有更新也會建置。失敗後不盲目重編相同輸入，手動 `force=true` 可在修正原因後重試。無法取得或驗證前次 state 時會重新建置，不會錯誤略過候選。
-- 若有可信的前次 state 且 head 改變，另以 GitHub compare 驗證其仍為前次 head 的後代；回退或分歧即拒絕，`force` 不能繞過。缺少可信歷史時只依固定起點驗證，不宣稱已證明歷史上未回退。
-- 需要重試時使用 Actions → **Run workflow → force=true** 建立新 run；不使用 **Re-run jobs**。後者重用舊 run identity，會被明確拒絕。即使某次執行被拒絕或中斷，仍會向前查找完整的可信 state，不會遺忘較早已驗證的 head。
-- 編譯不會自動刷機。新上游版本如出現未審查的 package、ABI、檔案、安全或來源差異，只保存失敗／審查證據，不建立 prerelease。原 watcher 和其他排程移至 `docs/upstream-workflows/` 保留。
-- 新 checkout 執行 `bash ci/build.sh`。完整建置需 Linux／Ubuntu 24.04 和至少50GiB可用空間；runner環境安裝由已審查的 `ci/setup-runner.sh` 處理，不執行遠端 root 初始化腳本。
+- `.github/workflows/s20p-daily.yml` 設定每日 **04:20 Asia/Shanghai（20:20 UTC）** 排程，並支援 Actions → Run workflow；排程依 GitHub 規則在 default branch 執行。
+- 每次 workflow run 均解析並建置 ImmortalWrt 25.12 上游 HEAD，不使用固定來源 lock 或前次成功 head；`force` 輸入不改變來源選擇。
+- 發布只在 `main` 上進行，且要求建置、minimal checks 與 artifact 驗證成功。失敗不建立 release；成功只發布 prerelease，不會自動刷機或提升為 stable。
+- 新 checkout 請由 Actions → Run workflow 觸發。若要本地執行 `bash ci/build.sh`，必須先取得並驗證 ImmortalWrt 25.12 的精確上游 HEAD，並設定其 40 位小寫十六進位 SHA 為 `S20P_UPSTREAM_COMMIT`；否則 wrapper 會拒絕建置。
 
 本公開庫使用 GitHub-hosted 標準 Linux runner，可使用[公開庫免費 Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions)；排程、解析、編譯與候選發布都在 GitHub，無須本機開機或執行 AI 任務。GitHub 排程可能延遲，公開庫連續60天無 repository activity 時可能自動停用排程；可在 Actions 重新啟用。artifact 保留7天，release 成品另行保存；不使用付費 larger runner。
 
@@ -72,7 +69,19 @@ Honk、TingReader、Lucky、AdGuard Home 等未編入的專用來源不會觸發
 
 官方 AdGuard LuCI 來源目前沒有要求的 `zh-cn` 翻譯，依使用者指示暫不編入 `adguardhome`、`luci-app-adguardhome`、`luci-i18n-adguardhome-zh-cn`；不自行補造中文套件，也不因其官方 release 更新觸發建置。這不影響現用設備上的 AdGuard 安裝。ShellCrash、ArkBridge、私人 YAML、訂閱、Tailscale 身分及其他插件資料不會放進公開映像；LuCI 設定備份也不等於插件程式或完整資料備份，需按 skill 的還原指引另行處理。
 
-## 自動檢查與產物
+## 現行 minimal checks 與發布產物
+
+每日 build 追蹤 25.12 上游 HEAD，保留三項檢查：
+
+1. **Kernel**：依設定的 `EXPECTED_KERNEL` 核對建置所用 kernel 版本。
+2. **Mobile USB**：必需套件名單中的套件須在 image 設定啟用，且全部出現在同次 build 的簽名 package feeds；缺少任何名稱即阻止發布。
+3. **簽名**：build 保留 package-feed 簽名；minimal check 驗證 image keyring、同批公開金鑰及 signed-feed 證據。
+
+建置成功後，workflow 上載含同批韌體及 feeds 的 run／attempt 專屬 bundle 和 `SHA256SUMS`。發布工作只接受與該 run、wrapper commit 及 API digest 相符的 artifact，驗證下載 ZIP 和 bundle checksum，再生成安裝說明並重新計算最終校驗碼。GitHub prerelease 恰有三項資產：`s20p-samebuild-<run>-<attempt>.tar.gz`、`INSTALLATION.md`、`SHA256SUMS`。發布說明記錄 upstream／wrapper commit、三項 minimal checks 及實機驗收要求；候選版不等同 stable。
+
+現行流程不使用 `BUILD-VERIFICATION.json`、`changelog_inventory`、固定來源模式或六資產 release 格式；已發布固定版的原始資產保留為歷史記錄。
+
+## 歷史固定來源檢查與產物（不適用於現行 workflow）
 
 `ci/baseline/` 僅包含原廠公開 ROM 衍生的檔案清單、hash、DTB、套件資料和原四層配置，無設備的私密 overlay。
 
@@ -96,7 +105,7 @@ Honk、TingReader、Lucky、AdGuard Home 等未編入的專用來源不會觸發
 
 每次 Git 來源均已固定，但 wrapper 仍讀取部分 HTTP 發布資訊及資產；記錄 URL、payload hash 與準備後來源 hash。這不等於所有歷史 HTTP／runner 輸入均已還原或凍結。動態內容改變可能產生待審差異／建置失敗，不會繞過檢查。
 
-## 首輪差異審查與配套安裝
+## 歷史首輪差異審查與配套安裝
 
 第一次完整建置預期可能是 `review_required`，因原版沒有完整歷史 feeds；此時 Actions 保存成品及 `reports/preservation-image.json`，不發候選版。逐項審查其差異後，才可在版控加入 `ci/approved-differences.json`，格式為 `{"approved":[{"id":"報告中的完整差異ID","reason":"具體審查理由"}]}`，再重跑。ID 包含實際差異內容的 hash；換版本、bytes 或不同差異不會沿用舊批准。不得批次無條件批准所有差異。
 
@@ -124,11 +133,12 @@ rolling 每日追上游 head，而 `ci/baseline` 固定不動，因此 `axonhub`
 ## 本地驗證
 
 ```sh
-python3 -m unittest discover -s ci/tests -v
+python3 -m unittest discover -s ci/tests
 bash ci/tests/test_network.sh
-bash build.sh S20P-WIFI-YES config_preview
-bash -n ci/build.sh ci/capture.sh ci/setup-runner.sh build.sh
-actionlint .github/workflows/s20p-daily.yml
+for f in ci/build.sh ci/setup-runner.sh ci/verify-build-revision.sh build.sh; do bash -n "$f" || exit 1; done
+python3 -m py_compile ci/minimal-check.py ci/collect-evidence.py
+python3 ci/minimal-check.py --help
+git diff --check
 ```
 
-Mac 的內建 Bash 3.2 不支援原 wrapper 的 nameref；config_preview 與shell測試應使用 Linux／Bash 4.3以上。`config_preview` 只證明配置組裝順序，不能代替真 defconfig／編譯／硬體驗收。
+workflow YAML 亦須 parse 通過。CI 成功或 artifact 驗證不代替 S20P 實機刷入、開機及週邊驗收。

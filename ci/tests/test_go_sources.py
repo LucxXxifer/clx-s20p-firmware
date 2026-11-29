@@ -34,54 +34,6 @@ class GoSourceTests(unittest.TestCase):
         shutil.copyfile(ROOT / "ci/tests/fixtures/go-security/default-alias.mk", dummy)
         return compiler
 
-    def test_ci_backports_official_security_recipes_without_removing_versioned_tree(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            compiler = self.tree(root)
-            result = self.run_update(root)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("GO_VERSION_PATCH:=3\n", compiler.read_text())
-            self.assertIn("GO_VERSION_PATCH:=10\n", (compiler.parents[1] / "golang1.26/Makefile").read_text())
-            self.assertIn("PKG_HOST_ONLY:=1\n", compiler.read_text())
-            after = compiler.read_bytes()
-            self.assertEqual(self.run_update(root).returncode, 0)
-            self.assertEqual(compiler.read_bytes(), after)
-
-    def test_ci_checks_both_recipes_before_changing_either(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            compiler = self.tree(root)
-            older = compiler.parents[1] / "golang1.26/Makefile"
-            before = older.read_bytes()
-            compiler.write_text(compiler.read_text() + "# unexpected upstream change\n")
-            result = self.run_update(root)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(older.read_bytes(), before)
-
-    def test_ci_rejects_changed_default_alias_before_backport(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            compiler = self.tree(root)
-            before = compiler.read_bytes()
-            alias = compiler.parents[1] / "golang/Makefile"
-            alias.write_text(alias.read_text().replace("$(GO_DEFAULT_VERSION)", "1.25"))
-            self.assertNotEqual(self.run_update(root).returncode, 0)
-            self.assertEqual(compiler.read_bytes(), before)
-
-    def test_ci_rejects_wrong_compiler_without_overwriting(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            compiler = self.tree(root, patch="2")
-            before = compiler.read_bytes()
-            result = self.run_update(root)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(compiler.read_bytes(), before)
-
-    def test_ci_rejects_missing_tree(self):
-        with tempfile.TemporaryDirectory() as folder:
-            result = self.run_update(Path(folder))
-            self.assertNotEqual(result.returncode, 0)
-
     def test_non_ci_keeps_original_override_behavior(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

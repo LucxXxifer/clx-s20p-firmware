@@ -1,4 +1,4 @@
-"""Keep the AxonHub Go toolchain hook wired into the post-install feed fixups."""
+"""Exercise AxonHub Go toolchain selection from update.sh post-install."""
 from pathlib import Path
 import os
 import subprocess
@@ -6,18 +6,23 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXES = ROOT / "wrt_core/modules/target_fixes.sh"
+UPDATE = ROOT / "wrt_core/update.sh"
 
-# The real selector needs the network to read the pinned go.mod; this test only
-# proves the shell hook passes the reviewed paths and propagates a hard failure.
 STUB = """#!/bin/sh
 printf '%s\\n' "$@" > "$S20P_STUB_ARGS"
 exit "${S20P_STUB_STATUS:-0}"
 """
+RUN_POST_INSTALL = (
+    'source <(sed \'$d\' "$0"); '
+    'verify_custom_feed_installed_paths() { :; }; '
+    'docker_stack_patches_enabled() { return 1; }; '
+    'fix_quectel_cm() { :; }; '
+    'stage_post_install_package_fixes'
+)
 
 
 class GoRequirementHookTests(unittest.TestCase):
-    def run_fixup(self, status=0, capture=False):
+    def run_post_install(self, status=0, capture=False):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             build = root / "action_build"
@@ -36,24 +41,21 @@ class GoRequirementHookTests(unittest.TestCase):
             base.mkdir()
             env = {**os.environ, "PATH": str(stub_bin) + os.pathsep + os.environ["PATH"],
                    "BUILD_DIR": str(build), "BASE_PATH": str(base),
-                   "S20P_CI_DIR": str(root / "ci"), "S20P_STUB_ARGS": str(root / "args.txt"),
+                   "S20P_CI_DIR": str(ROOT / "ci"), "S20P_STUB_ARGS": str(root / "args.txt"),
                    "S20P_STUB_STATUS": str(status)}
             if capture:
                 env["S20P_CAPTURE_DIR"] = str(root / "capture")
-            # Normalise CRLF the way the build does, then source the real file.
-            module = root / "target_fixes.sh"
-            module.write_bytes(FIXES.read_bytes().replace(b"\r\n", b"\n"))
             result = subprocess.run(["bash", "-c",
-                'source "$1"; apply_custom_feed_patches', "fixup-test", str(module)],
+                RUN_POST_INSTALL, str(UPDATE), "unused", "main", str(build), "none"],
                 env=env, capture_output=True, text=True)
             args = [line for line in (root / "args.txt").read_text().splitlines() if line] \
                 if (root / "args.txt").exists() else []
-            self.root = root
             return result, args
 
-    def test_hook_selects_the_axonhub_toolchain_from_the_build_tree(self):
-        result, args = self.run_fixup()
+    def test_post_install_selects_axonhub_toolchain_from_build_tree(self):
+        result, args = self.run_post_install()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(args, result.stdout + result.stderr)
         self.assertTrue(args[0].endswith("ci/go_requirement.py"), args[0])
         self.assertEqual(args[1], "select")
         self.assertIn("--package", args)
@@ -64,14 +66,15 @@ class GoRequirementHookTests(unittest.TestCase):
             "action_build/feeds/packages/lang/golang"))
         self.assertNotIn("--evidence", args)
 
-    def test_evidence_path_is_passed_when_the_run_captures_output(self):
-        result, args = self.run_fixup(capture=True)
+    def test_post_install_passes_evidence_path_when_capture_is_enabled(self):
+        result, args = self.run_post_install(capture=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(args, result.stdout + result.stderr)
         evidence = args[args.index("--evidence") + 1]
         self.assertTrue(evidence.endswith("capture/provenance/go-requirement.json"), evidence)
 
-    def test_unresolvable_requirement_stops_the_build(self):
-        result, _ = self.run_fixup(status=1)
+    def test_post_install_stops_when_go_requirement_cannot_be_selected(self):
+        result, _ = self.run_post_install(status=1)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("axonhub", result.stderr)
 

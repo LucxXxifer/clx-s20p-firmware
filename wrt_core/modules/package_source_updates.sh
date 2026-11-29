@@ -2,12 +2,6 @@
 # install_feeds 前的软件包源码替换与补齐。
 
 update_golang() {
-    if [[ ${S20P_AUTOBUILD:-0} == 1 ]]; then
-        # Retain versioned host recipes needed by Tailscale. Backport only the
-        # exact upstream security recipes; never replace the entire Go tree.
-        python3 "${S20P_CI_DIR:?}/go_security.py" prepare --source-root "$PWD"
-        return $?
-    fi
     if [[ -d ./feeds/packages/lang/golang ]]; then
         echo "正在更新 golang 软件包..."
         \rm -rf ./feeds/packages/lang/golang

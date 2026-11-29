@@ -2,7 +2,6 @@
 # target、kernel 与 base system 源码修正。
 
 get_ci_dir() {
-    # Actions 构建通过 S20P_CI_DIR 指定；本地手动构建回退到仓库内 ci/。
     printf '%s\n' "${S20P_CI_DIR:-$BASE_PATH/../ci}"
 }
 
@@ -143,119 +142,23 @@ fix_default_set() {
     fi
 }
 
-# velocloud_5x0: applied in stage_post_install_package_fixes (after feeds are
-# fully installed; running this earlier can silently miss the feed dir).
-apply_custom_feed_patches() {
-    # istore home-page CPU temperature fallback (coreboot has no
-    # thermal_zone0; C2558 coretemp exposes only temp2..temp5). A reject here
-    # means the feed file drifted - rebase the patch, don't shadow it.
-    local istore_lua="$BUILD_DIR/feeds/custom_feed/luci-app-quickstart/luasrc/controller/istore_backend.lua"
-    if [ -f "$istore_lua" ] && [ -f "$BASE_PATH/patches/istore_backend-lua.patch" ]; then
-        (cd "$BUILD_DIR/feeds/custom_feed/luci-app-quickstart" && patch -p1 -N -r - -s < "$BASE_PATH/patches/istore_backend-lua.patch") \
-            && echo "Applied istore_backend.lua velocloud_5x0 patch" \
-            || echo "WARNING: istore_backend-lua.patch failed to apply cleanly - rebase needed" >&2
-    fi
-
-    # appfilter bundles the LuCI ACL json that luci-app-oaf also ships;
-    # apk rejects the duplicate file. The LuCI app is the proper owner.
-    local oaf_mk="$BUILD_DIR/feeds/custom_feed/open-app-filter/Makefile"
-    if [ -f "$oaf_mk" ] && [ -f "$BASE_PATH/patches/open-app-filter-no-bundled-acl.patch" ]; then
-        if (cd "$BUILD_DIR/feeds/custom_feed/open-app-filter" && patch -p1 -N -r - -s < "$BASE_PATH/patches/open-app-filter-no-bundled-acl.patch"); then
-            echo "Applied open-app-filter no-bundled-acl patch"
-            # force rebuild+repackage: drop build dir and the stale apk
-            rm -rf "$BUILD_DIR"/build_dir/target-*/open-app-filter* 2>/dev/null
-            rm -f "$BUILD_DIR"/bin/packages/*/custom_feed/appfilter-*.apk 2>/dev/null
-        else
-            echo "WARNING: open-app-filter-no-bundled-acl.patch failed to apply cleanly - rebase needed" >&2
-        fi
-    fi
-
-    # quickstart home tile links to /admin/services/appfilter, but luci-app-oaf
-    # registers /admin/services/oaf. Minified JS: sed is sturdier than a diff.
-    local qs_js="$BUILD_DIR/feeds/custom_feed/luci-app-quickstart/htdocs/luci-static/quickstart/index.js"
-    if [ -f "$qs_js" ] && grep -q "admin/services/appfilter" "$qs_js"; then
-        sed -i 's|admin/services/appfilter|admin/services/oaf|g' "$qs_js"
-        echo "Patched quickstart index.js appfilter -> oaf link"
-    fi
-
-    # Port card treats only linkState=="DOWN" as disconnected, so DSA slave
-    # ports (LOWERLAYERDOWN without cable) render as connected. UP = connected,
-    # everything else = disconnected.
-    if [ -f "$qs_js" ] && grep -q 'linkState=="DOWN"' "$qs_js"; then
-        sed -i 's|linkState=="DOWN"|linkState!="UP"|g' "$qs_js"
-        echo "Patched quickstart index.js linkState disconnected check"
-    fi
-
-    # Disk-info entries link to luci-app-diskman, but our builds ship
-    # luci-app-mini-diskmanager (both hrefs are the same diskman URL).
-    if [ -f "$qs_js" ] && grep -q "admin/system/diskman" "$qs_js"; then
-        sed -i 's|admin/system/diskman|admin/system/mini-diskmanager|g' "$qs_js"
-        echo "Patched quickstart index.js diskman -> mini-diskmanager link"
-    fi
-
-    # argon base font is 0.975rem (15.6px vs bootstrap 13px); use 0.875rem
-    # (14px). The sidenav brand title (1.8rem) overflows its column; use
-    # 1.4rem. Match bare values: upstream ships both minified and formatted
-    # variants of cascade.css and each value appears exactly once.
-    local argon_css="$BUILD_DIR/feeds/custom_feed/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css"
-    if [ -f "$argon_css" ]; then
-        if grep -q "0\.975rem" "$argon_css"; then
-            sed -i 's/0\.975rem/0.875rem/g' "$argon_css"
-            echo "Patched argon base font-size 0.975rem -> 0.875rem"
-        fi
-        if grep -q "1\.8rem" "$argon_css"; then
-            sed -i 's/1\.8rem/1.4rem/g' "$argon_css"
-            echo "Patched argon sidenav brand 1.8rem -> 1.4rem"
-        fi
-    fi
-
-    # argon-config ships font_weight '600' (bold) as the default, both in the
-    # uci config and the settings form default; normal is the sane default.
-    local argon_cfg="$BUILD_DIR/feeds/custom_feed/luci-app-argon-config/root/etc/config/argon"
-    if [ -f "$argon_cfg" ] && grep -q "font_weight '600'" "$argon_cfg"; then
-        sed -i "s/option font_weight '600'/option font_weight 'normal'/" "$argon_cfg"
-        echo "Patched argon default font_weight 600 -> normal"
-    fi
-    local argon_js="$BUILD_DIR/feeds/custom_feed/luci-app-argon-config/htdocs/luci-static/resources/view/argon-config.js"
-    if [ -f "$argon_js" ] && grep -q "default = '600'\|o.default='600'" "$argon_js"; then
-        sed -i "s/default = '600'/default = 'normal'/; s/o.default='600'/o.default='normal'/" "$argon_js"
-        echo "Patched argon-config form default font -> normal"
-    fi
-
-    # smartdns 1.2025.47: git-repack tarball is on no mirror and its hash is
-    # not reproducible across toolchains; fetch the commit tarball from
-    # codeload instead (identical bytes everywhere). Self-retires when the
-    # feed bumps the version (grep guard stops matching).
-    local sd_mk="$BUILD_DIR/feeds/packages/net/smartdns/Makefile"
-    if [ -f "$sd_mk" ] && [ -f "$BASE_PATH/patches/smartdns-codeload.patch" ] \
-        && ! grep -q "codeload.github.com/pymumu/smartdns" "$sd_mk"; then
-        (cd "$BUILD_DIR/feeds/packages/net/smartdns" && patch -p1 -N -r - -s < "$BASE_PATH/patches/smartdns-codeload.patch") \
-            && echo "Applied smartdns codeload patch" \
-            || echo "WARNING: smartdns-codeload.patch failed to apply cleanly - rebase needed" >&2
-    fi
-
-    # AxonHub tracks VIKINGYFY/packages main, so its go.mod floor can move past
-    # the tree's default golang1.26 (GOTOOLCHAIN=local then aborts the build with
-    # "go.mod requires go >= 1.27.3 (running go 1.26.10)"). Point only the host
-    # toolchain selector at the versioned recipe that satisfies the pinned
-    # go.mod; archives, pins and GOTOOLCHAIN stay as reviewed.
+select_go_requirement() {
     local axonhub_mk="$BUILD_DIR/feeds/custom_feed/axonhub/Makefile"
-    if [ -f "$axonhub_mk" ]; then
-        local go_requirement_args=(
-            --feed "$BUILD_DIR/feeds/custom_feed"
-            --lang "$BUILD_DIR/feeds/packages/lang/golang"
-            --package axonhub
-        )
-        if [ -n "${S20P_CAPTURE_DIR:-}" ]; then
-            go_requirement_args+=(--evidence "$S20P_CAPTURE_DIR/provenance/go-requirement.json")
-        fi
-        if ! python3 "$(get_ci_dir)/go_requirement.py" select "${go_requirement_args[@]}"; then
-            echo "错误：无法为 axonhub 选定满足其 go.mod 要求的 Go 主机工具链。" >&2
-            return 1
-        fi
+    [ -f "$axonhub_mk" ] || return 0
+
+    local go_requirement_args=(
+        --feed "$BUILD_DIR/feeds/custom_feed"
+        --lang "$BUILD_DIR/feeds/packages/lang/golang"
+        --package axonhub
+    )
+    if [ -n "${S20P_CAPTURE_DIR:-}" ]; then
+        go_requirement_args+=(--evidence "$S20P_CAPTURE_DIR/provenance/go-requirement.json")
+    fi
+    if ! python3 "$(get_ci_dir)/go_requirement.py" select "${go_requirement_args[@]}"; then
+        echo "错误：无法为 axonhub 选定满足其 go.mod 要求的 Go 主机工具链。" >&2
+        return 1
     fi
 }
-
 
 fix_miniupnpd() {
     local miniupnpd_dir="$BUILD_DIR/package/network/services/miniupnpd"

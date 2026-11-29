@@ -90,7 +90,7 @@ class GoRequirementTests(unittest.TestCase):
                 decide(RECIPE, "axonhub", recipes, "1.26",
                        fetcher(b"module github.com/looplj/axonhub\n\ngo 1.28.0\n"))
         self.assertIn("go1.28.0", str(caught.exception))
-        self.assertIn("ci/security/go-x509.json", str(caught.exception))
+        self.assertIn("add a reviewed Go host recipe", str(caught.exception))
 
     def test_patch_level_below_the_floor_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:

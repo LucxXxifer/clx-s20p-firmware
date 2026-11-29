@@ -9,12 +9,11 @@ compiler then refuses to build:
 
     go: ../../go.mod requires go >= 1.27.3 (running go 1.26.10; GOTOOLCHAIN=local)
 
-The tree already ships the versioned golang1.27 host recipe (attested by
-ci/security/go-x509.json and backported by ci/go_security.py), and
+The tree already ships the versioned golang1.27 host recipe, and
 golang-values.mk derives ``GO_HOST_VERSION`` from the ``golang1.27/host`` build
-dependency.  This module rewrites only that selector token.  Source pins,
-PKG_HASH values, GOTOOLCHAIN and every security gate stay untouched: the
-package archive and the Go source archive remain the reviewed ones.
+dependency. This module rewrites only that selector token. Source pins,
+PKG_HASH values, GOTOOLCHAIN, and the package and Go source archives remain
+untouched.
 
 The requirement is read from the immutable go.mod at the commit the recipe
 already pins, so the decision is derived from real upstream data instead of a
@@ -170,8 +169,7 @@ def decide(makefile, package, recipes, default, fetch=fetch_bytes):
         if selected is None:
             raise RequirementError(
                 'no reviewed Go host recipe satisfies %s for %s (tree has %s); '
-                'extend ci/security/go-x509.json and the Go recipe tree instead of '
-                'allowing a toolchain download'
+                'add a reviewed Go host recipe instead of allowing a toolchain download'
                 % (status['required_go'], package,
                    ', '.join('%s (%d)' % (key, value['patch']) for key, value in sorted(recipes.items()))))
         status['selected_series'] = selected

@@ -2,7 +2,7 @@
 
 2026-10-31，[固定來源版 run 41083116478](https://github.com/LucxXxifer/clx-s20p-firmware/releases/tag/s20p-a-25.12-fixed-candidate-41083116478-1-9f397975)已按維護者決定正式發布；已獨立驗證成品、CA、Go 與面板檢查。此變更只調整發布狀態與說明，不改寫原始成品、安全報告或 `stable_eligible=false`。以下 QuickStart 未修補例外及未實機驗收限制繼續適用。
 
-2026-10-30 起，每日模式採用[每日元件政策](../README_AUTOBUILD.md)：系統及已選插件來源每日解析；CA／Go 保留本文件安全下限並接受較新的相容穩定版本。CA 輸出改由保存的官方 source archive 獨立重建驗證，Go 保留 recipe 結構及實際 ELF 檢查。依最新指示，AdGuard Home 核心、LuCI 與中文包暫不編入映像。QuickStart 的精確舊版例外不擴張；新版若已修補可通過，若仍未修補且 bytes 不同則停止發布。
+目前每日 workflow 追蹤 ImmortalWrt 25.12 上游 HEAD，保留三項 minimal checks：kernel 預期版本、mobile USB 必需套件在 image 設定及同批簽名 feeds 中齊備、映像與 signed-feed 簽名證據有效。通過後只發布經 run／attempt、artifact digest 及 checksum 核對的候選版，資產為同批 bundle、`INSTALLATION.md` 和 `SHA256SUMS`；候選版仍須實機驗收。下方 2026-10-29／10-31 的 CA、Go 與 QuickStart 內容是既有固定來源建置及正式版記錄，不代表現行 workflow 的額外 gate。
 
 ## 2026-10-31 官方來源複核與更正
 
@@ -21,7 +21,7 @@
 - 鎖定的 ImmortalWrt packages feed 仍是 Go 1.26.9／1.27.1。只回補 OpenWrt 官方 [1.26.10](https://github.com/openwrt/packages/commit/65493e273e4b9cd7014236b69fd6fdc617b88436) 與 [1.27.3](https://github.com/openwrt/packages/commit/808f150a07a2071ebe032e17b5b3f567c0e27181)，對應 [GO-2026-6809／CVE-2026-111943](https://pkg.go.dev/vuln/GO-2026-6809)。兩個完整 recipe 的 before／after SHA256、來源 tarball hash 與官方提交存於 `ci/security/go-x509.json`。
 - 每個 recipe 只改 patch version 與 `PKG_HASH`，結果必須逐位元等於官方修補版；版本化 host recipes、1.26 default alias 及 1.27 host-only 行為保留。兩個 recipe 全部通過驗證後才寫入；不認得的來源內容會停止建置。
 
-## Actions 驗收
+## 固定來源版 Actions 驗收（歷史建置記錄）
 
 既有來源鎖定、套件保存、APK signed feed、kernel ABI、CA 撤信及映像容量檢查全部保留。新增檢查在完整編譯及 rootfs 抽取後執行：
 
@@ -32,7 +32,7 @@
 
 報告與所有原有證據進入同次編譯 archive 及其 checksum。每日排程仍是上海時間 04:20；手動安全建置使用單次 `force=true`，沒有設定循環重試。全部檢查通過後自動發佈 rolling prerelease；正式發布另由維護者決定，目前保留版本見[首頁](../README.md#韌體下載)。
 
-## 保留 QuickStart 的已知安全例外
+## 2026-10-31 固定版保留的 QuickStart 安全例外
 
 保留 `quickstart`、`luci-app-quickstart`、`luci-i18n-quickstart-zh-cn`，不移除既有首頁功能。各 Go 程式使用各自內嵌的 runtime，並不要求全系統 Go 版本相同；沒有證據顯示此次 toolchain 更新會造成 QuickStart 的 Go 版本相容性衝突，但候選的實機功能仍須另行驗收。
 

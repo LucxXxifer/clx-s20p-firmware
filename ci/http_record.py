@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Record public wrapper HTTP inputs without changing stdout or payload bytes.
-
-Rolling mode records network responses. Fixed mode replays only reviewed GET
-payloads and rejects unknown commands/URLs. Recipe and image gates still apply.
-"""
+"""Record public wrapper HTTP inputs without changing stdout or payload bytes."""
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -31,33 +26,8 @@ def run(log, command):
             output = arg.split("=", 1)[1]
         elif command[0] == "wget" and arg.startswith("-qO"):
             output = arg[3:]
-    fixed = os.environ.get("S20P_FIXED_INPUTS")
     with tempfile.TemporaryFile() as stdout:
-        if fixed:
-            from fixed_inputs import load, payload
-            value = load(fixed)
-            # Only the exact public GET forms used by this reviewed wrapper.
-            # Do not ignore unknown flags or fall back to a mutable download.
-            get = command[:]
-            if get[:6] == ["curl", "--retry", "3", "--retry-delay", "2", "--retry-all-errors"]:
-                get = ["curl", *get[6:]]
-            elif get[:3] == ["wget", "--tries=3", "--waitretry=2"]:
-                get = ["wget", *get[3:]]
-            file_get = len(get) == 5 and get[:3] == ["curl", "-fsSL", "-o"] and get[3] != "-"
-            stdout_get = len(get) == 3 and get[:2] == ["wget", "-qO-"]
-            if not (file_get or stdout_get) or urls != [command[-1]]:
-                raise ValueError("unreviewed fixed HTTP command")
-            matches = [row for row in value["http_inputs"] if row["url"] == command[-1]]
-            if len(matches) != 1:
-                raise ValueError("unreviewed fixed HTTP URL")
-            data = payload(Path(fixed).parent, matches[0])
-            if file_get:
-                Path(output).write_bytes(data)
-            else:
-                stdout.write(data)
-            returncode = 0
-        else:
-            returncode = subprocess.run(command, stdout=stdout, check=False).returncode
+        returncode = subprocess.run(command, stdout=stdout, check=False).returncode
         stdout.seek(0)
         digest = hashlib.sha256()
         while chunk := stdout.read(1024 * 1024):

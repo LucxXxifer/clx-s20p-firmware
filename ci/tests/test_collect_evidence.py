@@ -118,18 +118,47 @@ import pathlib, shutil, sys
 shutil.copy2(pathlib.Path(sys.argv[-1]).with_suffix(".metadata.json"),
              pathlib.Path(sys.argv[sys.argv.index("-i") + 1]))
 ''')
+        self.console_type = host / "console-type"
+        self.console_type.write_text("absent")
+        self.extract_error = host / "extract-error"
         self.write_tool(host / "unsquashfs4", '''
 import pathlib, sys
-if "-lln" in sys.argv:
-    print("synthetic squashfs listing")
+tool = pathlib.Path(__file__)
+console_type = tool.with_name("console-type").read_text()
+args = sys.argv[1:]
+image = str(tool.parents[4] / "output/inspection/rootfs.squashfs")
+if "-lln" in args:
+    full_listing = args == ["-lln", image]
+    if not full_listing and args != ["-lln", "-no-wildcards", "-max-depth", "2", image, "dev/console"]:
+        sys.exit("unexpected console lookup")
+    print("drwxr-xr-x 0/0 271 2026-11-15 14:56 squashfs-root")
+    print("drwxr-xr-x 0/0 30 2026-11-15 14:56 squashfs-root/dev")
+    if console_type == "character":
+        print("crw------- 0/0 5, 1 2026-11-15 14:56 squashfs-root/dev/console")
+    elif console_type == "file":
+        print("-rw------- 0/0 7 2026-11-15 14:56 squashfs-root/dev/console")
+    if full_listing:
+        print("drwxr-xr-x 0/0 30 2026-11-15 14:56 squashfs-root/etc")
 else:
     root = pathlib.Path(sys.argv[sys.argv.index("-d") + 1])
+    excludes_console = "-excludes" in sys.argv
+    if excludes_console and ("-no-wildcards" not in sys.argv or sys.argv[-1] != "dev/console"):
+        sys.exit("unexpected console exclusion")
+    if console_type == "file" and not excludes_console:
+        (root / "dev").mkdir(parents=True)
+        (root / "dev/console").write_text("fixture")
     (root / "lib/apk/db").mkdir(parents=True)
     (root / "lib/apk/db/installed").write_text("P:kernel\\nV:6.12-test\\n\\n")
     key = pathlib.Path(__file__).parents[3] / "public-key.pem"
     keyring = root / "etc/apk/keys"
     keyring.mkdir(parents=True)
     (keyring / "public-key.pem").write_bytes(key.read_bytes())
+    if console_type == "character" and not excludes_console:
+        print("could not create character device /dev/console, because you're not superuser!", file=sys.stderr)
+        sys.exit(2)
+    if tool.with_name("extract-error").exists():
+        print("could not write another rootfs file", file=sys.stderr)
+        sys.exit(2)
 ''')
         (self.output / "provenance").mkdir()
         (self.output / "provenance/source.json").write_text("fixture\n")
@@ -198,6 +227,34 @@ else:
         ], capture_output=True, text=True)
         self.assertEqual(check.returncode, 0, check.stderr + check.stdout)
         self.assertIn("minimal-check: pass", check.stdout)
+
+    def test_collector_skips_nonroot_console_device(self):
+        self.console_type.write_text("character")
+        result = subprocess.run([sys.executable, str(COLLECTOR), str(self.build), str(self.output)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertFalse((self.output / "inspection/rootfs/dev/console").exists())
+        listing = self.output / "metadata/squashfs-listing.txt"
+        self.assertIn("squashfs-root/dev/console", listing.read_text())
+        packages = json.loads((self.output / "inspection/installed-packages.json").read_text())
+        self.assertEqual(packages, {"packages": [{"name": "kernel", "version": "6.12-test"}]})
+
+    def test_collector_retains_regular_file_at_console_path(self):
+        self.console_type.write_text("file")
+        result = subprocess.run([sys.executable, str(COLLECTOR), str(self.build), str(self.output)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        console = self.output / "inspection/rootfs/dev/console"
+        self.assertEqual(console.read_text(), "fixture")
+
+    def test_collector_still_fails_on_other_extraction_errors(self):
+        self.console_type.write_text("character")
+        self.extract_error.touch()
+        result = subprocess.run([sys.executable, str(COLLECTOR), str(self.build), str(self.output)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        self.assertIn("could not write another rootfs file", result.stderr)
+        self.assertFalse((self.output / "inspection/installed-packages.json").exists())
 
     def test_full_mode_rejects_signed_feed_missing_mobile_packages(self):
         self.write_signed_feed(["fixture-package"])

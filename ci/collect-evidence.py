@@ -195,9 +195,19 @@ def collect(build, output):
 
     unsquashfs = host / "unsquashfs4"
     rootfs = inspection / "rootfs"
-    listing = run([unsquashfs, "-lln", inspection / "rootfs.squashfs"])
+    rootfs_image = inspection / "rootfs.squashfs"
+    listing = run([unsquashfs, "-lln", rootfs_image])
     (output / "metadata/squashfs-listing.txt").write_text(listing)
-    run([unsquashfs, "-no-progress", "-d", rootfs, inspection / "rootfs.squashfs"])
+    console = "dev/console"
+    console_entries = run([unsquashfs, "-lln", "-no-wildcards", "-max-depth", "2",
+                           rootfs_image, console]).splitlines()
+    extract = [unsquashfs, "-no-progress", "-d", rootfs]
+    if (len(console_entries) == 3 and console_entries[-1].startswith("c")
+            and console_entries[-1].endswith(" squashfs-root/" + console)):
+        extract.extend(["-no-wildcards", "-excludes", rootfs_image, console])
+    else:
+        extract.append(rootfs_image)
+    run(extract)
     packages = installed_packages(rootfs / "lib/apk/db/installed")
     package_rows = [{"name": name, "version": version}
                     for name, version in sorted(packages.items())]
